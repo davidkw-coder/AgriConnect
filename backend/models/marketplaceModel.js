@@ -12,7 +12,7 @@ const productInclude = {
   farmer_profiles: {
     select: {
       user_id: true,
-      users: { select: { full_name: true, email: true, phone_number: true, account_status: true } },
+      users: { select: { full_name: true, account_status: true } },
     },
   },
 };
@@ -35,8 +35,6 @@ function mapProduct(product) {
     district: product.villages.cells.sectors.districts.district_name,
     farmerUserId: product.farmer_profiles.user_id,
     farmerName: farmer.full_name,
-    farmerEmail: farmer.email,
-    farmerPhone: farmer.phone_number,
     imageUrl: product.product_images[0]?.image_url ?? null,
   };
 }
@@ -106,6 +104,8 @@ function mapBuyerInquiry(inquiry) {
     id: inquiry.inquiry_id,
     productId: inquiry.product_id,
     productName: product.product_name,
+    unit: product.unit_of_measurement,
+    imageUrl: product.product_images?.[0]?.image_url ?? null,
     requestedQuantity: inquiry.requested_quantity,
     message: inquiry.message,
     status: inquiry.inquiry_status === 'rejected' ? 'declined' : inquiry.inquiry_status,
@@ -120,7 +120,12 @@ async function listBuyerInquiries(buyerId, { status, limit, offset }) {
     prisma.inquiries.count({ where }),
     prisma.inquiries.findMany({
       where,
-      include: { products: { select: { product_name: true, farmer_profiles: { select: { users: { select: { full_name: true } } } } } } },
+      include: { products: { select: {
+        product_name: true,
+        unit_of_measurement: true,
+        product_images: { select: { image_url: true }, orderBy: { image_id: 'asc' }, take: 1 },
+        farmer_profiles: { select: { users: { select: { full_name: true } } } },
+      } } },
       orderBy: { created_at: 'desc' },
       take: limit,
       skip: offset,
@@ -133,7 +138,12 @@ async function getBuyerInquiry(buyerId, inquiryId) {
   const inquiry = await prisma.inquiries.findFirst({
     where: { inquiry_id: Number(inquiryId), buyer_id: Number(buyerId) },
     include: {
-      products: { select: { product_name: true, farmer_profiles: { select: { users: { select: { full_name: true } } } } } },
+      products: { select: {
+        product_name: true,
+        unit_of_measurement: true,
+        product_images: { select: { image_url: true }, orderBy: { image_id: 'asc' }, take: 1 },
+        farmer_profiles: { select: { users: { select: { full_name: true } } } },
+      } },
       inquiry_responses: { orderBy: { responded_at: 'asc' } },
     },
   });

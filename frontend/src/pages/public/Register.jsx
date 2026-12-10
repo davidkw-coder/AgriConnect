@@ -1,13 +1,8 @@
-import { useState } from 'react';
-import { Eye,EyeOff } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import AuthLayout from '../../components/layout/AuthLayout';
+import { useLanguage } from '../../i18n/LanguageProvider';
 
 export default function Register() {
-  const [role,setRole]=useState('buyer');
-  const [show,setShow]=useState(false);
-  const [terms,setTerms]=useState(false);
-  const [error,setError]=useState('');
-  const submit=e=>{e.preventDefault();const data=new FormData(e.currentTarget);if(!data.get('fullName')||!data.get('email')||!data.get('phone')||!data.get('password')){setError('Please complete all required fields.');return}if(String(data.get('password')).length<8){setError('Password must be at least 8 characters.');return}if(!terms){setError('Please accept the Terms of Service and Privacy Policy.');return}setError('');};
-  return <AuthLayout><div className="auth-form-wrap register-wrap"><h1>Let&apos;s grow together.</h1><p className="auth-intro">Create your free AgriConnect account.</p><form className="auth-form" onSubmit={submit}><fieldset className="role-field"><legend>I want to join as a</legend><div className="role-options"><label className={role==='buyer'?'selected':''}><input type="radio" name="role" checked={role==='buyer'} onChange={()=>setRole('buyer')}/> <span><b>Buyer</b><small>Discover and source produce</small></span></label><label className={role==='farmer'?'selected':''}><input type="radio" name="role" checked={role==='farmer'} onChange={()=>setRole('farmer')}/> <span><b>Farmer</b><small>List and grow your business</small></span></label></div></fieldset><label>Full name<input name="fullName" type="text" placeholder="Jean Mugisha"/></label><label>Email address<input name="email" type="email" placeholder="jean@example.com"/></label><label>Phone number<input name="phone" type="tel" placeholder="+250 700 XXX XXX"/></label><label>Create a password<div className="password-field"><input name="password" type={show?'text':'password'} placeholder="At least 8 characters"/><button type="button" onClick={()=>setShow(!show)} aria-label={show?'Hide password':'Show password'}>{show?<EyeOff size={16}/>:<Eye size={16}/>}</button></div></label><div className="password-hint">Use a mix of letters, numbers and symbols</div><label className="terms-check"><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)} /> I agree to the <a href="#terms">Terms of Service</a> and <a href="#privacy">Privacy Policy</a>.</label>{error&&<p className="auth-error">{error}</p>}<button className="auth-submit" type="submit">Create my account <span>→</span></button></form><p className="auth-switch">Already have an account? <Link to="/login">Sign in</Link></p></div></AuthLayout>;
+  const { t } = useLanguage();
+  return <AuthLayout><div className="auth-form-wrap register-wrap"><h1>{t('Grow with AgriConnect.')}</h1><p className="auth-intro">{t('Accounts are provisioned by an AgriConnect administrator.')}</p><div className="auth-tip"><strong>{t('Want to join as a farmer or buyer?')}</strong><span>{t('Contact your AgriConnect administrator to request an account. They will provide your sign-in details securely.')}</span></div><p className="auth-switch">{t('Already have an account?')} <Link to="/login">{t('Sign in')}</Link></p></div></AuthLayout>;
 }

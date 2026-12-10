@@ -1,5 +1,5 @@
 export type AdminRole = 'Farmer' | 'Buyer' | 'Administrator'
-export type AdminUserStatus = 'Active' | 'Suspended'
+export type AdminUserStatus = 'Active' | 'Suspended' | 'Inactive'
 export type AdminVerificationStatus = 'Pending review' | 'Under review' | 'Approved' | 'Rejected' | 'More information required'
 export type ProductModerationStatus = 'Pending review' | 'Approved' | 'Flagged' | 'Rejected' | 'Draft'
 

@@ -5,6 +5,7 @@ export interface FarmerProduct {
   id: string
   name: string
   category: string
+  categoryId?: number
   code: string
   price: number | null
   unit: string
@@ -14,6 +15,8 @@ export interface FarmerProduct {
   image: string
   description: string
   location: string
+  generalLocation?: string
+  district?: string
   views: number
   inquiries: number
 }

@@ -14,9 +14,17 @@ function parseId(value, label) {
 }
 
 function pageParams(query) {
+  const rawLimit = query.limit === undefined ? '20' : query.limit;
+  const rawOffset = query.offset === undefined ? '0' : query.offset;
+  if (typeof rawLimit !== 'string' || !/^\d+$/.test(rawLimit)) throw invalidQuery('limit must be an integer from 1 to 100');
+  if (typeof rawOffset !== 'string' || !/^\d+$/.test(rawOffset)) throw invalidQuery('offset must be a non-negative integer');
+  const limit = Number(rawLimit);
+  const offset = Number(rawOffset);
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw invalidQuery('limit must be an integer from 1 to 100');
+  if (!Number.isSafeInteger(offset)) throw invalidQuery('offset must be a non-negative integer');
   return {
-    limit: Math.min(Math.max(Number.parseInt(query.limit, 10) || 20, 1), 100),
-    offset: Math.max(Number.parseInt(query.offset, 10) || 0, 0),
+    limit,
+    offset,
   };
 }
 
@@ -44,18 +52,6 @@ function optionalPrice(value, name) {
   return amount;
 }
 
-function productPageParams(query) {
-  const rawLimit = query.limit === undefined ? '20' : query.limit;
-  const rawOffset = query.offset === undefined ? '0' : query.offset;
-  if (typeof rawLimit !== 'string' || !/^\d+$/.test(rawLimit)) throw invalidQuery('limit must be an integer from 1 to 100');
-  if (typeof rawOffset !== 'string' || !/^\d+$/.test(rawOffset)) throw invalidQuery('offset must be a non-negative integer');
-  const limit = Number(rawLimit);
-  const offset = Number(rawOffset);
-  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw invalidQuery('limit must be an integer from 1 to 100');
-  if (!Number.isSafeInteger(offset)) throw invalidQuery('offset must be a non-negative integer');
-  return { limit, offset };
-}
-
 const listProducts = asyncHandler(async (req, res) => {
   const categoryId = req.query.categoryId === undefined ? null : parseId(req.query.categoryId, 'categoryId');
   const search = optionalText(req.query.search, 'search', 150);
@@ -71,7 +67,7 @@ const listProducts = asyncHandler(async (req, res) => {
     district,
     minPrice,
     maxPrice,
-    ...productPageParams(req.query),
+    ...pageParams(req.query),
   });
   return res.json({ success: true, data });
 });
@@ -87,6 +83,9 @@ const createInquiry = asyncHandler(async (req, res) => {
   const quantity = Number(req.body?.requestedQuantity);
   if (!Number.isFinite(quantity) || quantity <= 0 || !/^\d+(?:\.\d{1,2})?$/.test(String(req.body?.requestedQuantity))) {
     return res.status(400).json({ success: false, message: 'requestedQuantity must be greater than zero with at most 2 decimal places' });
+  }
+  if (quantity > 9999999999.99) {
+    return res.status(400).json({ success: false, message: 'requestedQuantity exceeds the supported range' });
   }
   if (req.body?.message !== undefined && (typeof req.body.message !== 'string' || req.body.message.length > 5000)) {
     return res.status(400).json({ success: false, message: 'message must be at most 5000 characters' });

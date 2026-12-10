@@ -3,6 +3,7 @@ export interface FarmProfileData {
   farmerName: string
   province: string
   district: string
+  generalLocation?: string
   about: string
   phone: string
   email: string

@@ -1,55 +1,141 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import { initialFarmerInquiries, initialFarmerProducts } from '../data/farmerWorkspace'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { initialFarmProfile } from '../data/farmProfile'
-import { initialBuyerInquiries } from '../data/buyerInquiries'
 import { FarmerWorkspaceContext } from './farmer-workspace-context'
-import type { FarmerProduct, InquiryStatus } from '../types/farmer.types'
+import type { FarmerInquiry, FarmerProduct, InquiryStatus } from '../types/farmer.types'
 import type { FarmProfileData } from '../types/farm.types'
-import type { BuyerInquiryStatus, BuyerPurchaseInquiry } from '../types/inquiry.types'
+import { useAuth } from '../auth/useAuth'
+import { getApiErrorMessage } from '../api/client'
+import {
+  archiveFarmerProduct,
+  getFarmerProfile,
+  listFarmerCategories,
+  listFarmerInquiries,
+  listFarmerProducts,
+  respondToFarmerInquiry,
+  saveFarmerProduct,
+  uploadFarmerProfilePicture,
+  updateFarmerProfile,
+} from '../api/farmer'
+import type { FarmerCategory } from '../api/farmer'
 
 export function FarmerWorkspaceProvider({ children }: { children: ReactNode }) {
-  const [products, setProducts] = useState(initialFarmerProducts)
-  const [inquiries, setInquiries] = useState(initialFarmerInquiries)
-  const [buyerInquiries, setBuyerInquiries] = useState(initialBuyerInquiries)
+  const { user } = useAuth()
+  const [products, setProducts] = useState<FarmerProduct[]>([])
+  const [inquiries, setInquiries] = useState<FarmerInquiry[]>([])
+  const [categories, setCategories] = useState<FarmerCategory[]>([])
   const [farmProfile, setFarmProfile] = useState(initialFarmProfile)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  const refreshWorkspace = useCallback(async (signal: AbortSignal) => {
+    await Promise.resolve()
+    if (signal.aborted) return
+    if (user?.role !== 'FARMER') {
+      setProducts([])
+      setInquiries([])
+      setCategories([])
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    setError('')
+    try {
+      const [nextProducts, nextInquiries, nextProfile, nextCategories] = await Promise.all([
+        listFarmerProducts(signal),
+        listFarmerInquiries(signal),
+        getFarmerProfile(signal),
+        listFarmerCategories(signal),
+      ])
+      if (signal.aborted) return
+      setProducts(nextProducts)
+      setInquiries(nextInquiries)
+      setFarmProfile(current => ({ ...current, ...nextProfile, province: nextProfile.province || current.province }))
+      setCategories(nextCategories)
+    } catch (requestError) {
+      if (signal.aborted) return
+      setError(getApiErrorMessage(requestError, 'Could not load your farmer workspace.'))
+    } finally {
+      if (!signal.aborted) setLoading(false)
+    }
+  }, [user?.role])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void Promise.resolve().then(() => refreshWorkspace(controller.signal))
+    return () => controller.abort()
+  }, [refreshWorkspace])
+
+  const saveProduct = useCallback(async (product: FarmerProduct, image?: File) => {
+    try {
+      const saved = await saveFarmerProduct(product, image)
+      setProducts(items => items.some(item => item.id === saved.id)
+        ? items.map(item => item.id === saved.id ? saved : item)
+        : [saved, ...items])
+      setError('')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not save this product.'))
+      throw requestError
+    }
+  }, [])
+
+  const deleteProduct = useCallback(async (id: string) => {
+    try {
+      await archiveFarmerProduct(id)
+      setProducts(items => items.filter(item => item.id !== id))
+      setError('')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not archive this product.'))
+      throw requestError
+    }
+  }, [])
+
+  const setInquiryStatus = useCallback(async (id: string, status: InquiryStatus, response?: string) => {
+    const action = status === 'Confirmed' ? 'accepted' : status === 'Declined' ? 'declined' : 'message'
+    try {
+      await respondToFarmerInquiry(id, action, response)
+      setInquiries(await listFarmerInquiries())
+      setError('')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not update this inquiry.'))
+      throw requestError
+    }
+  }, [])
+
+  const updateFarmProfile = useCallback(async (profile: FarmProfileData) => {
+    try {
+      const saved = await updateFarmerProfile(profile)
+      setFarmProfile(current => ({ ...current, ...profile, ...saved }))
+      setError('')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not update your farm profile.'))
+      throw requestError
+    }
+  }, [])
+
+  const updateProfilePicture = useCallback(async (file: File) => {
+    try {
+      await uploadFarmerProfilePicture(file)
+      const saved = await getFarmerProfile()
+      setFarmProfile(current => ({ ...current, ...saved }))
+      setError('')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not update your profile picture.'))
+      throw requestError
+    }
+  }, [])
+
   const value = useMemo(() => ({
+    loading,
+    error,
+    categories,
     products,
     inquiries,
-    buyerInquiries,
     farmProfile,
-    saveProduct: (product: FarmerProduct) => setProducts(items => {
-      const exists = items.some(item => item.id === product.id)
-      return exists ? items.map(item => item.id === product.id ? product : item) : [product, ...items]
-    }),
-    deleteProduct: (id: string) => setProducts(items => items.filter(item => item.id !== id)),
-    setInquiryStatus: (id: string, status: InquiryStatus, response?: string) => {
-      const inquiry = inquiries.find(item => item.id === id)
-      setInquiries(items => items.map(item => item.id === id ? { ...item, status, response: response ?? item.response } : item))
-      if (inquiry) {
-        const buyerStatus: Record<InquiryStatus, BuyerInquiryStatus> = { New:'Pending', Replied:'Responded', Confirmed:'Accepted', Declined:'Declined' }
-        setBuyerInquiries(items => items.map(item => item.reference === inquiry.reference ? { ...item, status:buyerStatus[status], response:response ?? item.response } : item))
-      }
-    },
-    addBuyerInquiry: (inquiry: BuyerPurchaseInquiry) => {
-      setBuyerInquiries(items => [inquiry, ...items])
-      const product = products.find(item => item.name.toLowerCase() === inquiry.productName.toLowerCase())
-      setInquiries(items => [{
-        id:`farmer-${inquiry.id}`,
-        reference:inquiry.reference,
-        buyer:inquiry.buyerName,
-        location:inquiry.buyerLocation,
-        productId:product?.id ?? inquiry.productId,
-        productName:inquiry.productName,
-        quantity:inquiry.quantity,
-        unit:inquiry.unit,
-        status:'New',
-        received:'Today',
-        message:inquiry.message,
-        response:'',
-      }, ...items])
-    },
-    setBuyerInquiryStatus: (id: string, status: BuyerInquiryStatus) => setBuyerInquiries(items => items.map(item => item.id === id ? { ...item, status } : item)),
-    updateFarmProfile: (profile: FarmProfileData) => setFarmProfile(profile),
-  }), [products, inquiries, buyerInquiries, farmProfile])
+    saveProduct,
+    deleteProduct,
+    setInquiryStatus,
+    updateFarmProfile,
+    updateProfilePicture,
+  }), [loading, error, categories, products, inquiries, farmProfile, saveProduct, deleteProduct, setInquiryStatus, updateFarmProfile, updateProfilePicture])
   return <FarmerWorkspaceContext.Provider value={value}>{children}</FarmerWorkspaceContext.Provider>
 }

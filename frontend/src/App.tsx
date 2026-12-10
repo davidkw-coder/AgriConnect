@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation, type Location } from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, type Location } from 'react-router-dom'
 import BuyerLayout from './components/layout/BuyerLayout'
 import BuyerOverview from './pages/buyer/BuyerOverview'
 import SavedProducts from './pages/buyer/SavedProducts'
@@ -21,6 +21,11 @@ import AdminLayout from './components/layout/AdminLayout'
 import { CategoryWorkspaceProvider } from './context/CategoryWorkspaceProvider'
 import { ReportWorkspaceProvider } from './context/ReportWorkspaceProvider'
 import { SettingsWorkspaceProvider } from './context/SettingsWorkspaceProvider'
+import { AuthProvider } from './auth/AuthProvider'
+import { LanguageProvider } from './i18n/LanguageProvider'
+import RequireRole from './auth/RequireRole'
+import { useAuth } from './auth/useAuth'
+import ChangePassword from './pages/public/ChangePassword'
 import './styles/phase5.css'
 
 const FarmerOverview = lazy(() => import('./pages/farmer/FarmerOverview'))
@@ -40,6 +45,15 @@ const UIKitAndStates = lazy(() => import('./pages/shared/UIKitAndStates'))
 const SendPurchaseInquiry = lazy(() => import('./pages/buyer/SendPurchaseInquiry'))
 const PageDirectory = lazy(() => import('./pages/shared/PageDirectory'))
 
+function RedirectSignedInAdmin() {
+  const { user, loading } = useAuth()
+  if (loading) return <div className="admin-loading">Checking your session...</div>
+  if (user?.role === 'ADMIN') {
+    return <Navigate to={user.mustChangePassword ? '/change-password' : '/admin/dashboard'} replace />
+  }
+  return <Outlet />
+}
+
 function AppRoutes() {
   const location = useLocation()
   const locationState = location.state as { backgroundLocation?: Location } | null
@@ -49,22 +63,27 @@ function AppRoutes() {
   return (
     <Suspense fallback={<div className="admin-loading">Loading page...</div>}>
       <Routes location={backgroundLocation ?? location}>
-        <Route path="/" element={<MainLayout><Marketplace /></MainLayout>} />
-        <Route path="/products" element={<MainLayout><ExploreProducts /></MainLayout>} />
-        <Route path="/products/:id" element={<MainLayout><ProductDetail /></MainLayout>} />
-        <Route path="/farmers/:id" element={<FarmerStorefront />} />
-        <Route path="/pages" element={<MainLayout><PageDirectory /></MainLayout>} />
+        <Route element={<RedirectSignedInAdmin />}>
+          <Route path="/" element={<MainLayout><Marketplace /></MainLayout>} />
+          <Route path="/products" element={<MainLayout><ExploreProducts /></MainLayout>} />
+          <Route path="/products/:id" element={<MainLayout><ProductDetail /></MainLayout>} />
+          <Route path="/farmers/:id" element={<FarmerStorefront />} />
+          <Route path="/pages" element={<MainLayout><PageDirectory /></MainLayout>} />
+        </Route>
         <Route path="/login" element={<SignIn />} />
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route element={<BuyerLayout />}>
+        <Route element={<RequireRole role="BUYER" />}>
+          <Route element={<BuyerLayout />}>
           <Route path="/buyer/dashboard" element={<BuyerOverview />} />
           <Route path="/buyer/saved-products" element={<SavedProducts />} />
           <Route path="/buyer/inquiries" element={<PurchaseInquiries />} />
           <Route path="/buyer/messages" element={<Messages />} />
           <Route path="/buyer/settings" element={<AccountSettings />} />
+          </Route>
         </Route>
-        <Route element={<FarmerLayout />}>
+        <Route element={<RequireRole role="FARMER" />}>
+          <Route element={<FarmerLayout />}>
           <Route path="/farmer/dashboard" element={<FarmerOverview />} />
           <Route path="/farmer/products" element={<MyProducts />} />
           <Route path="/farmer/products/add" element={<AddProduct />} />
@@ -72,8 +91,10 @@ function AppRoutes() {
           <Route path="/farmer/messages" element={<Messages />} />
           <Route path="/farmer/performance" element={<FarmPerformance />} />
           <Route path="/farmer/profile" element={<FarmProfile />} />
+          </Route>
         </Route>
-        <Route element={<AdminWorkspaceProvider><AdminLayout /></AdminWorkspaceProvider>}>
+        <Route element={<RequireRole role="ADMIN" />}>
+          <Route element={<AdminWorkspaceProvider><AdminLayout /></AdminWorkspaceProvider>}>
           <Route path="/admin/dashboard" element={<AdminOverview />} />
           <Route path="/admin/users" element={<UserManagement />} />
           <Route path="/admin/farmer-verification" element={<FarmerVerification />} />
@@ -81,11 +102,13 @@ function AppRoutes() {
           <Route path="/admin/categories" element={<Categories />} />
           <Route path="/admin/reports-safety" element={<ReportsAndSafety />} />
           <Route path="/admin/settings" element={<PlatformSettings />} />
+          </Route>
         </Route>
+        <Route path="/change-password" element={<ChangePassword />} />
         <Route path="/design-system" element={<UIKitAndStates />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      {isInquiryRoute && <Routes><Route path="/buyer/inquiries/new" element={<SendPurchaseInquiry />} /></Routes>}
+      {isInquiryRoute && <Routes><Route element={<RequireRole role="BUYER" />}><Route path="/buyer/inquiries/new" element={<SendPurchaseInquiry />} /></Route></Routes>}
     </Suspense>
   )
 }
@@ -93,6 +116,8 @@ function AppRoutes() {
 export default function App() {
   return (
     <BrowserRouter>
+      <LanguageProvider>
+      <AuthProvider>
       <FarmerWorkspaceProvider>
         <CategoryWorkspaceProvider>
           <ReportWorkspaceProvider>
@@ -102,6 +127,8 @@ export default function App() {
           </ReportWorkspaceProvider>
         </CategoryWorkspaceProvider>
       </FarmerWorkspaceProvider>
+      </AuthProvider>
+      </LanguageProvider>
     </BrowserRouter>
   )
 }

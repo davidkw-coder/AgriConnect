@@ -14,7 +14,7 @@ function validateRegistration(body, role, allowRoleSelection = false) {
     errors.push('Role cannot be set on this registration endpoint');
   }
   if (typeof fullName !== 'string' || !NAME_PATTERN.test(fullName.trim())) errors.push('Full name is required and must contain valid name characters');
-  if (typeof email !== 'string' || !EMAIL_PATTERN.test(email.trim()) || email.length > 254) errors.push('A valid email address is required');
+  if (typeof email !== 'string' || !EMAIL_PATTERN.test(email.trim()) || email.trim().length > 150) errors.push('A valid email address of at most 150 characters is required');
   if (typeof phone !== 'string' || !PHONE_PATTERN.test(phone.replace(/[\s()-]/g, ''))) errors.push('Enter a valid Rwanda phone number');
   const generatedPassword = password === undefined || password === null || password === '';
   if (!generatedPassword && !isStrongPassword(password)) errors.push('Password must be 12–72 characters and include uppercase, lowercase, number, and symbol');

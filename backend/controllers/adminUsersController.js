@@ -41,27 +41,48 @@ const userInclude = {
 };
 
 const listUsers = asyncHandler(async (req, res) => {
-  const status = req.query.status?.toLowerCase();
-  const role = (res.locals.adminUserRoleFilter || req.query.role)?.toUpperCase();
+  const statusValue = req.query.status;
+  const roleValue = res.locals.adminUserRoleFilter || req.query.role;
+  if (statusValue !== undefined && typeof statusValue !== 'string') {
+    return res.status(400).json({ success: false, message: 'status must be a single value' });
+  }
+  if (roleValue !== undefined && typeof roleValue !== 'string') {
+    return res.status(400).json({ success: false, message: 'role must be a single value' });
+  }
+  const status = statusValue?.toLowerCase();
+  const role = roleValue?.toUpperCase();
   if (status && !['active', 'suspended', 'inactive'].includes(status)) {
     return res.status(400).json({ success: false, message: 'status must be active, suspended, or inactive' });
   }
   if (role && !['FARMER', 'BUYER', 'ADMIN'].includes(role)) {
     return res.status(400).json({ success: false, message: 'role must be FARMER, BUYER, or ADMIN' });
   }
-  const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 1), 100);
-  const offset = Math.max(Number.parseInt(req.query.offset, 10) || 0, 0);
-  const users = await prisma.users.findMany({
-    where: {
-      ...(status ? { account_status: status } : {}),
-      ...(role ? { roles: { role_name: role.toLowerCase() } } : {}),
-    },
-    include: userInclude,
-    orderBy: { user_id: 'desc' },
-    take: limit,
-    skip: offset,
-  });
-  return res.json({ success: true, data: { users: users.map(mapUser), pagination: { limit, offset } } });
+  const rawLimit = req.query.limit === undefined ? '50' : req.query.limit;
+  const rawOffset = req.query.offset === undefined ? '0' : req.query.offset;
+  if (typeof rawLimit !== 'string' || !/^\d+$/.test(rawLimit) || !Number.isSafeInteger(Number(rawLimit))
+      || Number(rawLimit) < 1 || Number(rawLimit) > 100) {
+    return res.status(400).json({ success: false, message: 'limit must be an integer from 1 to 100' });
+  }
+  if (typeof rawOffset !== 'string' || !/^\d+$/.test(rawOffset) || !Number.isSafeInteger(Number(rawOffset))) {
+    return res.status(400).json({ success: false, message: 'offset must be a non-negative integer' });
+  }
+  const limit = Number(rawLimit);
+  const offset = Number(rawOffset);
+  const where = {
+    ...(status ? { account_status: status } : {}),
+    ...(role ? { roles: { role_name: role.toLowerCase() } } : {}),
+  };
+  const [total, users] = await Promise.all([
+    prisma.users.count({ where }),
+    prisma.users.findMany({
+      where,
+      include: userInclude,
+      orderBy: { user_id: 'desc' },
+      take: limit,
+      skip: offset,
+    }),
+  ]);
+  return res.json({ success: true, data: { users: users.map(mapUser), pagination: { limit, offset, total } } });
 });
 
 const updateStatus = asyncHandler(async (req, res) => {

@@ -335,6 +335,9 @@ async function archiveProduct(userId, productId) {
 
 function mapInquiry(inquiry, includeResponses = false) {
   const buyer = inquiry.users;
+  const latestResponse = inquiry.inquiry_responses?.reduce((latest, response) => (
+    !latest || response.responded_at > latest.responded_at ? response : latest
+  ), null);
   const mapped = {
     id: inquiry.inquiry_id,
     productId: inquiry.product_id,
@@ -344,7 +347,9 @@ function mapInquiry(inquiry, includeResponses = false) {
     buyerEmail: buyer.email,
     buyerPhone: buyer.phone_number,
     requestedQuantity: inquiry.requested_quantity,
+    unit: inquiry.products.unit_of_measurement,
     message: inquiry.message,
+    response: latestResponse?.response_message ?? '',
     status: inquiry.inquiry_status === 'rejected' ? 'declined' : inquiry.inquiry_status,
     submittedAt: inquiry.created_at,
   };
@@ -358,8 +363,9 @@ function mapInquiry(inquiry, includeResponses = false) {
 }
 
 const inquiryInclude = {
-  products: { select: { product_name: true } },
+  products: { select: { product_name: true, unit_of_measurement: true } },
   users: { select: { full_name: true, email: true, phone_number: true } },
+  inquiry_responses: { orderBy: { responded_at: 'desc' }, take: 1 },
 };
 
 async function listInquiries(userId, { status, limit, offset }) {

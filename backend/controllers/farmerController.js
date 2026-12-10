@@ -14,6 +14,26 @@ function userIdFromParam(value) {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
+function pageParams(query) {
+  const rawLimit = query.limit === undefined ? '20' : query.limit;
+  const rawOffset = query.offset === undefined ? '0' : query.offset;
+  if (typeof rawLimit !== 'string' || !/^\d+$/.test(rawLimit)) {
+    throw Object.assign(new Error('limit must be an integer from 1 to 100'), { status: 400 });
+  }
+  if (typeof rawOffset !== 'string' || !/^\d+$/.test(rawOffset)) {
+    throw Object.assign(new Error('offset must be a non-negative integer'), { status: 400 });
+  }
+  const limit = Number(rawLimit);
+  const offset = Number(rawOffset);
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    throw Object.assign(new Error('limit must be an integer from 1 to 100'), { status: 400 });
+  }
+  if (!Number.isSafeInteger(offset)) {
+    throw Object.assign(new Error('offset must be a non-negative integer'), { status: 400 });
+  }
+  return { limit, offset };
+}
+
 function parseDecimal(value, label, required = true) {
   if ((value === undefined || value === null || value === '') && !required) return undefined;
   const number = Number(value);
@@ -151,8 +171,7 @@ const listProducts = asyncHandler(async (req, res) => {
   const availability = req.query.availability ? String(req.query.availability).toLowerCase() : null;
   if (categoryId !== null && (!Number.isInteger(categoryId) || categoryId <= 0)) return res.status(400).json({ success: false, message: 'categoryId must be a positive integer' });
   if (availability && !['available', 'unavailable'].includes(availability)) return res.status(400).json({ success: false, message: 'availability must be available or unavailable' });
-  const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 20, 1), 100);
-  const offset = Math.max(Number.parseInt(req.query.offset, 10) || 0, 0);
+  const { limit, offset } = pageParams(req.query);
   const result = await farmerModel.listProducts(req.user.id, { search: typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 150) : null, categoryId, availability, limit, offset });
   if (!result) return res.status(404).json({ success: false, message: 'Farmer profile not found' });
   return res.json({ success: true, data: result });
@@ -243,8 +262,7 @@ const listInquiries = asyncHandler(async (req, res) => {
   const requestedStatus = req.query.status ? String(req.query.status).toLowerCase() : null;
   const statuses = { pending: 'pending', accepted: 'accepted', declined: 'rejected', rejected: 'rejected', closed: 'closed' };
   if (requestedStatus && !statuses[requestedStatus]) return res.status(400).json({ success: false, message: 'status must be pending, accepted, declined, or closed' });
-  const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 20, 1), 100);
-  const offset = Math.max(Number.parseInt(req.query.offset, 10) || 0, 0);
+  const { limit, offset } = pageParams(req.query);
   const result = await farmerModel.listInquiries(req.user.id, { status: requestedStatus ? statuses[requestedStatus] : null, limit, offset });
   if (!result) return res.status(404).json({ success: false, message: 'Farmer profile not found' });
   return res.json({ success: true, data: result });

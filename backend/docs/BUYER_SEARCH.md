@@ -1,6 +1,6 @@
 # Buyer product search and filtering
 
-All product search requests use a buyer token in `Authorization: Bearer <token>`.
+Product search and details are public so visitors can browse before signing in. Submitting inquiries and viewing inquiry history still requires a buyer token.
 
 ## Search products
 
