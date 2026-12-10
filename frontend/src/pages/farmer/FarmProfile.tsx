@@ -18,22 +18,16 @@ const profileSchema = z.object({
   email: z.string().trim().email('Enter a valid email address.'),
 })
 type ProfileFields = z.infer<typeof profileSchema>
-const fileAsDataUrl = (file: File) => new Promise<string>((resolve, reject) => {
-  const reader = new FileReader()
-  reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read the selected image.'))
-  reader.onerror = () => reject(new Error('Could not read the selected image.'))
-  reader.readAsDataURL(file)
-})
-
 export default function FarmProfile() {
-  const { farmProfile, updateFarmProfile, updateProfilePicture, loading, error } = useFarmerWorkspace()
+  const { farmProfile, updateFarmProfile, updateProfilePicture, updateCoverImage: saveCoverImage, removeCoverImage, loading, error } = useFarmerWorkspace()
   const { t } = useLanguage()
-  const [coverImage, setCoverImage] = useState(farmProfile.coverImage)
+  const coverImage = farmProfile.coverImage
   const [imageError, setImageError] = useState('')
   const [saveError, setSaveError] = useState('')
   const [success, setSuccess] = useState(false)
   const [saving, setSaving] = useState(false)
   const [uploadingPicture, setUploadingPicture] = useState(false)
+  const [uploadingCover, setUploadingCover] = useState(false)
   const formValues = useMemo<ProfileFields>(() => ({
     farmerName:farmProfile.farmerName,
     district:farmProfile.district,
@@ -65,10 +59,27 @@ export default function FarmProfile() {
       setImageError('Images must be smaller than 5 MB.')
       return
     }
+    setUploadingCover(true)
     try {
-      setCoverImage(await fileAsDataUrl(file))
-    } catch (error) {
-      setImageError(error instanceof Error ? error.message : 'Could not read the selected image.')
+      await saveCoverImage(file)
+      setSuccess(true)
+      window.setTimeout(() => setSuccess(false), 3500)
+    } catch (requestError) {
+      setImageError(getApiErrorMessage(requestError, 'Could not save the farm cover image.'))
+    } finally {
+      setUploadingCover(false)
+    }
+  }
+
+  const clearCoverImage = async () => {
+    setUploadingCover(true)
+    setImageError('')
+    try {
+      await removeCoverImage()
+    } catch (requestError) {
+      setImageError(getApiErrorMessage(requestError, 'Could not remove the farm cover image.'))
+    } finally {
+      setUploadingCover(false)
     }
   }
 
@@ -151,8 +162,8 @@ export default function FarmProfile() {
           <section className="farmer-card farm-preview-card">
             <div className="farm-preview-cover">
               {coverImage && <img src={coverImage} alt="Farm cover" />}
-              <label className="farm-image-edit cover-edit"><Camera size={13}/> {t('Change cover')}<input type="file" accept="image/*" onChange={event => updateCoverImage(event.target.files?.[0])}/></label>
-              {coverImage && <button className="farm-image-remove cover-remove" type="button" onClick={() => setCoverImage('')} aria-label={t('Remove cover photo')}><Trash2 size={12}/></button>}
+              <label className="farm-image-edit cover-edit"><Camera size={13}/> {uploadingCover?t('Uploading…'):t('Change cover')}<input type="file" accept="image/*" disabled={uploadingCover} onChange={event => updateCoverImage(event.target.files?.[0])}/></label>
+              {coverImage && <button className="farm-image-remove cover-remove" type="button" disabled={uploadingCover} onClick={() => void clearCoverImage()} aria-label={t('Remove cover photo')}><Trash2 size={12}/></button>}
             </div>
             <div className="farm-preview-details">
               <div className="farm-avatar-wrap">{farmProfile.profileImage && <img src={farmProfile.profileImage} alt="Farm owner" />}</div>
@@ -165,9 +176,9 @@ export default function FarmProfile() {
           </section>
           <section className="farmer-card farm-photo-card">
             <div className="farm-section-title"><div><h2>{t('Farm photography')}</h2><p>{t('Let buyers see where their food comes from.')}</p></div></div>
-            <label className="farm-photo-upload"><Camera size={13}/><strong>{t('Change cover photo (preview only)')}</strong><input type="file" accept="image/*" onChange={event => updateCoverImage(event.target.files?.[0])}/></label>
+            <label className="farm-photo-upload"><Camera size={13}/><strong>{uploadingCover?t('Uploading…'):t('Change cover photo')}</strong><input type="file" accept="image/*" disabled={uploadingCover} onChange={event => updateCoverImage(event.target.files?.[0])}/></label>
             <label className="farm-photo-upload"><Camera size={13}/><strong>{uploadingPicture?t('Uploading…'):t('Change profile photo')}</strong><input type="file" accept="image/*" disabled={uploadingPicture} onChange={event => saveProfilePicture(event.target.files?.[0])}/></label>
-            <small className="farm-photo-recommendation">{t('Profile photos are saved to your account. Cover photos are currently preview-only.')}</small>
+            <small className="farm-photo-recommendation">{t('Profile and cover photos are saved to your account.')}</small>
           </section>
         </div>
       </form>

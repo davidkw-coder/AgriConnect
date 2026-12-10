@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Search, ChevronDown } from 'lucide-react';
 import ProductCard from '../../components/products/ProductCard';
-import { searchMarketplaceProducts } from '../../api/marketplace';
+import { listMarketplaceCategories, searchMarketplaceProducts } from '../../api/marketplace';
 import { getApiErrorMessage } from '../../api/client';
 import { useLanguage } from '../../i18n/LanguageProvider';
 
@@ -13,9 +13,19 @@ export default function ExploreProducts() {
   const [inStock,setInStock] = useState(false);
   const [page,setPage] = useState(1);
   const [products,setProducts] = useState([]);
+  const [categories,setCategories] = useState([]);
   const [total,setTotal] = useState(0);
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    listMarketplaceCategories(controller.signal)
+      .then(setCategories)
+      .catch(requestError => {
+        if (!controller.signal.aborted) setError(getApiErrorMessage(requestError, 'Could not load product categories.'));
+      });
+    return () => controller.abort();
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
@@ -35,12 +45,11 @@ export default function ExploreProducts() {
   }, [search, district]);
   const filtered = useMemo(() => products.filter(p =>
     (!search || p.name.toLowerCase().includes(search.toLowerCase())) &&
-    (!category || p.category === category) &&
+    (!category || String(p.categoryId) === category) &&
     (!district || p.district === district) &&
     (!inStock || p.availability === 'In stock')
-  ),[search,category,district,inStock]);
+  ),[products,search,category,district,inStock]);
   const reset = () => {setSearch('');setCategory('');setDistrict('');setInStock(false);setPage(1)};
-  const categories = ['Vegetables','Fruits','Grains & cereals','Beans & pulses','Roots & tubers'];
   const pageSize = 12;
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const visible = filtered.slice((page - 1) * pageSize, page * pageSize);
@@ -54,7 +63,7 @@ export default function ExploreProducts() {
       <div className="explore-layout">
         <aside className="filters-panel">
           <div className="filter-heading"><h2>{t('Filters')}</h2><button onClick={reset}>{t('Reset')}</button></div>
-          <fieldset><legend>{t('Category')}</legend>{categories.map(item=> <label key={item}><input type="checkbox" checked={category===item} onChange={()=>setCategory(category===item?'':item)} /><span>{t(item)}</span></label>)}</fieldset>
+          <fieldset><legend>{t('Category')}</legend>{categories.map(item=> <label key={item.id}><input type="checkbox" checked={category===String(item.id)} onChange={()=>{setCategory(category===String(item.id)?'':String(item.id));setPage(1)}} /><span>{t(item.name)}</span></label>)}</fieldset>
           <fieldset><legend>{t('Location')}</legend><label className="select-wrap"><select value={district} onChange={e=>{setDistrict(e.target.value);setPage(1)}}><option value="">{t('All districts')}</option>{[...new Set(products.map(p=>p.district))].sort().map(d=><option key={d}>{d}</option>)}</select><ChevronDown size={14}/></label></fieldset>
           <fieldset><legend>{t('Price range / kg')}</legend><div className="price-range"><span/><span/></div><div className="price-labels"><span>0 RWF</span><span>10,000 RWF</span></div></fieldset>
           <fieldset><legend>{t('Availability')}</legend><label><input type="checkbox" checked={inStock} onChange={e=>setInStock(e.target.checked)} /><span>{t('In stock only')}</span></label></fieldset>

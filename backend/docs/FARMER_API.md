@@ -11,7 +11,9 @@ All `/api/farmer` requests require a farmer JWT in `Authorization: Bearer <token
 | GET | `/api/farmer/profile` | Current farmer profile |
 | PATCH | `/api/farmer/profile` | Update `fullName`, `email`, `phone`, `district`, `generalLocation`, or `farmDescription` |
 | PUT | `/api/farmer/profile/picture` | Multipart upload with image field named `image` (JPEG, PNG, WebP; max 5 MB) |
-| GET | `/api/farmer/categories` | Categories for product forms |
+| PUT | `/api/farmer/profile/cover` | Persist a farm cover image; multipart field `image` |
+| DELETE | `/api/farmer/profile/cover` | Remove the current farm cover image |
+| GET | `/api/farmer/categories` | Active categories for product forms |
 
 Farmer registration normally creates the profile automatically. The `POST /api/farmer/profile` endpoint supports a registered farmer whose profile is missing; it returns HTTP 409 if the profile already exists. Send a farmer bearer token and this JSON body:
 
@@ -35,7 +37,7 @@ Farmer registration normally creates the profile automatically. The `POST /api/f
 | PATCH | `/api/farmer/products/:productId/stock` | Change `quantity`; optional `price`; zero stock marks unavailable |
 | DELETE | `/api/farmer/products/:productId` | Archive the owned product, preserving inquiry history |
 
-Create/update product fields: `productName`, `categoryId`, optional `description`, `price`, `unitOfMeasurement`, `quantity`, `availabilityStatus`, `district`, and `generalLocation`. Product location must match a configured district and village. The seeded local demo values are `Demo District` and `Demo Village`. Prices are interpreted as Rwandan francs (RWF); responses include `currency: "RWF"`. The database stores the numeric price in its existing decimal column, so no schema change is needed. If a request includes `currency`, it must be `RWF`.
+Create/update product fields: `productName`, `categoryId`, optional `description`, `price`, `unitOfMeasurement`, `quantity`, `availabilityStatus`, `isDraft`, `district`, and `generalLocation`. Category IDs must refer to an active category. Set `isDraft: true` to save a private draft; drafts are only visible in the owning farmer workspace and are excluded from the public marketplace. Set `isDraft: false` to publish. Product location must match a configured district and village. The seeded local demo values are `Demo District` and `Demo Village`. Prices are interpreted as Rwandan francs (RWF); responses include `currency: "RWF"`. The database stores the numeric price in its existing decimal column, so no schema change is needed. If a request includes `currency`, it must be `RWF`.
 
 Bulk product creation accepts the same product fields inside a `products` array. Send a JSON body (bulk uploads do not include image files). The request is limited to 50 products and is atomic: if any product is invalid or references an unknown category or location, none of the products are created.
 
@@ -91,6 +93,8 @@ For image upload, choose **Body → form-data** and use one file field named `im
 | GET | `/api/farmer/inquiries?status=pending&limit=20&offset=0` | List inquiries for products owned by the signed-in farmer |
 | GET | `/api/farmer/inquiries/:inquiryId` | Get an owned product inquiry and its responses |
 | POST | `/api/farmer/inquiries/:inquiryId/responses` | Accept, decline, or message the buyer |
+| GET | `/api/farmer/inquiries/:inquiryId/messages` | Read the buyer/farmer message thread |
+| POST | `/api/farmer/inquiries/:inquiryId/messages` | Send a message in the owned inquiry thread |
 
 Response body example:
 
@@ -102,6 +106,7 @@ Response body example:
 ```
 
 Inquiry decisions record communication only; they do not process payments or arrange delivery.
+Messages are retained with the inquiry and each request verifies that the signed-in farmer owns its product. Closed inquiries are read-only.
 
 ## Buyer marketplace
 

@@ -1,6 +1,7 @@
 export interface MarketplaceProduct {
   id: string
   name: string
+  categoryId?: number
   category: string
   price: number
   unit: string

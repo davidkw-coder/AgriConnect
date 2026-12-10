@@ -25,11 +25,23 @@ const { pool } = require('../config/legacyDatabase');
       await pool.query('ALTER TABLE products ADD COLUMN archived_at TIMESTAMP NULL DEFAULT NULL AFTER updated_at');
       console.log('Added products.archived_at for non-destructive product archiving.');
     }
-    const sql = await fs.readFile(path.join(__dirname, '..', 'migrations', '001_authentication.sql'), 'utf8');
-    for (const statement of sql.split(';').map((part) => part.trim()).filter(Boolean)) await pool.query(statement);
-    console.log('Authentication schema migration completed.');
+    const [draftProductColumn] = await pool.query("SHOW COLUMNS FROM products LIKE 'is_draft'");
+    if (!draftProductColumn.length) {
+      await pool.query('ALTER TABLE products ADD COLUMN is_draft TINYINT(1) NOT NULL DEFAULT 0 AFTER archived_at');
+      console.log('Added products.is_draft for unpublished farmer listings.');
+    }
+    const [farmCoverColumn] = await pool.query("SHOW COLUMNS FROM farmer_profiles LIKE 'cover_image_url'");
+    if (!farmCoverColumn.length) {
+      await pool.query('ALTER TABLE farmer_profiles ADD COLUMN cover_image_url VARCHAR(500) NULL AFTER farm_description');
+      console.log('Added farmer_profiles.cover_image_url for persistent farm cover images.');
+    }
+    for (const migration of ['001_authentication.sql', '002_buyer_workflows.sql', '003_admin_categories.sql']) {
+      const sql = await fs.readFile(path.join(__dirname, '..', 'migrations', migration), 'utf8');
+      for (const statement of sql.split(';').map((part) => part.trim()).filter(Boolean)) await pool.query(statement);
+    }
+    console.log('Database migrations completed.');
   } catch (error) {
-    console.error('Authentication schema migration failed:', error.code || error.message);
+    console.error('Database migration failed:', error.code || error.message);
     process.exitCode = 1;
   } finally {
     await pool.end();

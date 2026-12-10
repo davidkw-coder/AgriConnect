@@ -38,8 +38,9 @@ function mapProduct(product) {
 
 async function listProducts({ status, limit, offset }) {
   const where = status === 'archived'
-    ? { archived_at: { not: null } }
+    ? { archived_at: { not: null }, is_draft: false }
     : {
+      is_draft: false,
       ...(status === 'available' ? { archived_at: null, availability_status: 'available', available_quantity: { gt: 0 } } : {}),
       ...(status === 'unavailable' ? { archived_at: null, availability_status: 'unavailable' } : {}),
     };

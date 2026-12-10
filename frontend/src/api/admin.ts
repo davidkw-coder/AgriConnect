@@ -1,6 +1,7 @@
 import { api, resolveAssetUrl } from './client'
 import type { AdminUser, ModerationProduct } from '../types/admin.types'
 import type { PlatformReport } from '../types/report.types'
+import type { ProductCategory } from '../types/category.types'
 
 interface ApiAdminUser {
   id: number
@@ -40,6 +41,18 @@ interface ApiReport {
   description: string | null
   status: 'pending' | 'reviewed' | 'resolved' | 'dismissed'
   createdAt: string
+}
+
+interface ApiAdminCategory {
+  id: number
+  name: string
+  slug: string
+  description: string
+  productSummary: string
+  productCount: number
+  active: boolean
+  createdAt: string | null
+  parentCategoryId: number | null
 }
 
 interface PageResult<T> {
@@ -190,4 +203,52 @@ export async function listAdminReports(signal?: AbortSignal) {
 
 export async function updateAdminReport(id: string, status: 'pending' | 'reviewed' | 'resolved' | 'dismissed') {
   await api.patch(`/admin/reports/${encodeURIComponent(id)}`, { status })
+}
+
+function mapAdminCategory(category: ApiAdminCategory): ProductCategory {
+  return {
+    id: String(category.id),
+    name: category.name,
+    slug: category.slug,
+    description: category.description,
+    productSummary: category.productSummary,
+    productCount: category.productCount,
+    active: category.active,
+    createdAt: category.createdAt ? new Date(category.createdAt).toLocaleDateString() : '',
+    ...(category.parentCategoryId ? { parentCategoryId: String(category.parentCategoryId) } : {}),
+  }
+}
+
+export async function listAdminCategories(signal?: AbortSignal) {
+  const { data } = await api.get<{ data: { categories: ApiAdminCategory[]; uncategorizedCount: number } }>(
+    '/admin/categories',
+    { signal },
+  )
+  return {
+    categories: data.data.categories.map(mapAdminCategory),
+    uncategorizedCount: data.data.uncategorizedCount,
+  }
+}
+
+export async function saveAdminCategory(category: ProductCategory) {
+  const payload = {
+    name: category.name,
+    slug: category.slug,
+    description: category.description,
+    active: category.active,
+    parentCategoryId: category.parentCategoryId ? Number(category.parentCategoryId) : null,
+  }
+  const isUpdate = /^\d+$/.test(category.id)
+  const { data } = isUpdate
+    ? await api.put<{ data: { category: ApiAdminCategory } }>(`/admin/categories/${encodeURIComponent(category.id)}`, payload)
+    : await api.post<{ data: { category: ApiAdminCategory } }>('/admin/categories', payload)
+  return mapAdminCategory(data.data.category)
+}
+
+export async function setAdminCategoryVisibility(id: string, active: boolean) {
+  await api.patch(`/admin/categories/${encodeURIComponent(id)}/visibility`, { active })
+}
+
+export async function deleteAdminCategory(id: string) {
+  await api.delete(`/admin/categories/${encodeURIComponent(id)}`)
 }

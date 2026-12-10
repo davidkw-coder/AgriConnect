@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getBuyerInquiry, listBuyerInquiries } from '../../api/marketplace'
+import { closeBuyerInquiry, getBuyerInquiry, listBuyerInquiries } from '../../api/marketplace'
 import { getApiErrorMessage } from '../../api/client'
 import type { BuyerPurchaseInquiry } from '../../types/inquiry.types'
 import { useLanguage } from '../../i18n/LanguageProvider'
@@ -17,6 +17,7 @@ export default function PurchaseInquiries() {
   const [loading, setLoading] = useState(true)
   const detailLoading = Boolean(selectedId) && loadedDetailId !== selectedId
   const [error, setError] = useState('')
+  const [closing, setClosing] = useState(false)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -52,6 +53,24 @@ export default function PurchaseInquiries() {
     ? selectedDetail
     : buyerInquiries.find(item => item.id === selectedId)
 
+  const closeSelectedInquiry = async () => {
+    if (!selected || selected.status === 'Closed' || closing) return
+    setClosing(true)
+    setError('')
+    try {
+      await closeBuyerInquiry(selected.id)
+      const updated = await listBuyerInquiries()
+      setBuyerInquiries(updated)
+      const detail = await getBuyerInquiry(selected.id)
+      setSelectedDetail(detail)
+      setLoadedDetailId(selected.id)
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not close this inquiry.'))
+    } finally {
+      setClosing(false)
+    }
+  }
+
   return (
     <div className="page-buyer">
       <div className="buyer-page-heading"><div><h1>{t('Your purchase inquiries')}</h1><p>{t('Track every conversation, from first interest to the next harvest.')}</p></div><button className="buyer-primary" onClick={() => navigate('/products')}>{t('New inquiry')} <span>→</span></button></div>
@@ -65,7 +84,7 @@ export default function PurchaseInquiries() {
         </div></section>
         {selected && <section className="buyer-card inquiry-detail"><div className="inquiry-detail-heading"><div><h2>{t('Inquiry')} #{selected.reference}</h2><p>{selected.quantity} {selected.unit} {t('of')} {selected.productName} · {selected.farmerName}</p></div><b className={`status ${selected.status.toLowerCase()}`}>{t(selected.status)}</b></div>
           <div className="farmer-response"><strong>{selected.farmerName} · {selected.createdAt}</strong><p>{detailLoading ? t('Loading response…') : selected.response || t('Your inquiry is pending a response from the farmer.')}</p></div>
-          <div className="inquiry-detail-actions"><div><button className="buyer-primary" onClick={() => navigate('/buyer/messages')}>{t('Continue conversation')} <span>→</span></button><button className="outline-button" disabled title={t('Ask the farmer to close this inquiry')}>{t('Close inquiry')}</button></div><span>{t('Sent')} {selected.createdAt} · {t('Preferred pickup')}: {selected.preferredDate}</span></div>
+          <div className="inquiry-detail-actions"><div><button className="buyer-primary" onClick={() => navigate('/buyer/messages')}>{t('Continue conversation')} <span>→</span></button><button className="outline-button" disabled={closing || selected.status === 'Closed'} onClick={() => void closeSelectedInquiry()}>{closing ? t('Closing…') : selected.status === 'Closed' ? t('Inquiry closed') : t('Close inquiry')}</button></div><span>{t('Sent')} {selected.createdAt} · {t('Preferred pickup')}: {selected.preferredDate}</span></div>
         </section>}
       </>}
     </div>

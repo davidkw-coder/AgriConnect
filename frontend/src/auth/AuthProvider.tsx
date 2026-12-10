@@ -83,6 +83,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return nextUser
   }, [])
 
+  const updateProfile = useCallback(async (profile: Pick<AuthUser, 'fullName' | 'email' | 'phone'>) => {
+    const { data } = await api.patch<{ data: { user: Omit<AuthUser, 'mustChangePassword'> } }>('/auth/me', profile)
+    const stored = readStoredAuth()
+    const nextUser: AuthUser = {
+      ...data.data.user,
+      mustChangePassword: stored?.user.mustChangePassword ?? false,
+    }
+    if (stored) {
+      storeAuth(
+        { token: stored.token, user: nextUser },
+        localStorage.getItem(authStorageKey) !== null,
+      )
+    }
+    setUser(nextUser)
+    return nextUser
+  }, [])
+
   const logout = useCallback(async () => {
     try {
       if (readStoredAuth()) await api.post('/auth/logout')
@@ -96,6 +113,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearAuth()
   }, [clearAuth])
 
-  const value = useMemo(() => ({ user, loading, login, logout, changePassword }), [user, loading, login, logout, changePassword])
+  const value = useMemo(() => ({ user, loading, login, updateProfile, logout, changePassword }), [user, loading, login, updateProfile, logout, changePassword])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

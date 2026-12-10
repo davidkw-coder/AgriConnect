@@ -14,6 +14,14 @@ async function ensureRow(connection, table, idColumn, nameColumn, name, parentCo
   return insert.insertId;
 }
 
+async function ensureCategorySettings(connection, categoryId, name) {
+  const slug = name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `category-${categoryId}`;
+  await connection.execute(
+    'INSERT IGNORE INTO category_settings (category_id, slug) VALUES (?, ?)',
+    [categoryId, slug],
+  );
+}
+
 (async () => {
   const connection = await pool.getConnection();
   try {
@@ -26,11 +34,13 @@ async function ensureRow(connection, table, idColumn, nameColumn, name, parentCo
       'Cereals and grains', 'Fruits', 'Vegetables', 'Legumes',
       'Root and tuber crops', 'Livestock and animal products', 'Other agricultural products',
     ]) {
-      await ensureRow(connection, 'categories', 'category_id', 'category_name', name, null, null,
+      const categoryId = await ensureRow(connection, 'categories', 'category_id', 'category_name', name, null, null,
         { description: 'AgriConnect marketplace category.' });
+      await ensureCategorySettings(connection, categoryId, name);
     }
-    await ensureRow(connection, 'categories', 'category_id', 'category_name', 'Demo Produce', null, null,
+    const demoCategoryId = await ensureRow(connection, 'categories', 'category_id', 'category_name', 'Demo Produce', null, null,
       { description: 'Demo category for local testing; safe to remove when no longer needed.' });
+    await ensureCategorySettings(connection, demoCategoryId, 'Demo Produce');
     await connection.commit();
     console.log(`Demo lookup data ready: district=${districtId}, village=${villageId}, category=Demo Produce`);
   } catch (error) {

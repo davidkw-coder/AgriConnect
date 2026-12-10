@@ -20,6 +20,7 @@ function mapProfile(profile) {
     profilePictureUrl: profile.users.profile_picture_url,
     farmerId: profile.farmer_id,
     farmDescription: profile.farm_description,
+    coverImageUrl: profile.cover_image_url,
     district: profile.villages.cells.sectors.districts.district_name,
     generalLocation: profile.villages.village_name,
     villageId: profile.village_id,
@@ -75,6 +76,7 @@ async function updateProfile(userId, data) {
 
     const profileData = {};
     if (data.farmDescription !== undefined) profileData.farm_description = data.farmDescription || null;
+    if (data.coverImageUrl !== undefined) profileData.cover_image_url = data.coverImageUrl || null;
     if (data.district !== undefined || data.generalLocation !== undefined) {
       if (!data.district || !data.generalLocation) throw Object.assign(new Error('Both district and generalLocation are required to change location'), { status: 400 });
       const villageId = await findVillage(tx, data.district, data.generalLocation);
@@ -140,7 +142,11 @@ async function getDashboard(userId) {
 }
 
 async function listCategories() {
-  const rows = await prisma.categories.findMany({ orderBy: { category_name: 'asc' }, select: { category_id: true, category_name: true } });
+  const rows = await prisma.categories.findMany({
+    where: { settings: { is_active: true } },
+    orderBy: { category_name: 'asc' },
+    select: { category_id: true, category_name: true },
+  });
   return rows.map((row) => ({ id: row.category_id, name: row.category_name }));
 }
 
@@ -168,6 +174,7 @@ function mapProduct(product) {
     unitOfMeasurement: product.unit_of_measurement,
     availableQuantity: product.available_quantity,
     availabilityStatus: product.availability_status,
+    isDraft: product.is_draft,
     villageId: product.village_id,
     generalLocation: product.villages.village_name,
     district: product.villages.cells.sectors.districts.district_name,
@@ -208,7 +215,10 @@ async function createProduct(userId, data, imageUrl) {
   const id = await prisma.$transaction(async (tx) => {
     const farmer = await getFarmerId(userId, tx);
     if (!farmer) throw Object.assign(new Error('Farmer profile not found'), { status: 404 });
-    const category = await tx.categories.findUnique({ where: { category_id: data.categoryId }, select: { category_id: true } });
+    const category = await tx.categories.findFirst({
+      where: { category_id: data.categoryId, settings: { is_active: true } },
+      select: { category_id: true },
+    });
     if (!category) throw Object.assign(new Error('Product category not found'), { status: 400 });
     const villageId = data.generalLocation
       ? await findVillage(tx, data.district || '', data.generalLocation)
@@ -226,6 +236,7 @@ async function createProduct(userId, data, imageUrl) {
         unit_of_measurement: data.unit,
         available_quantity: data.quantity,
         availability_status: status,
+        is_draft: Boolean(data.isDraft),
         ...(imageUrl ? { product_images: { create: { image_url: imageUrl } } } : {}),
       },
       select: { product_id: true },
@@ -242,7 +253,10 @@ async function createProducts(userId, products) {
     const ids = [];
     for (let index = 0; index < products.length; index += 1) {
       const data = products[index];
-      const category = await tx.categories.findUnique({ where: { category_id: data.categoryId }, select: { category_id: true } });
+      const category = await tx.categories.findFirst({
+        where: { category_id: data.categoryId, settings: { is_active: true } },
+        select: { category_id: true },
+      });
       if (!category) throw Object.assign(new Error(`products[${index}]: Product category not found`), { status: 400 });
       const villageId = data.generalLocation
         ? await findVillage(tx, data.district || '', data.generalLocation)
@@ -260,6 +274,7 @@ async function createProducts(userId, products) {
           unit_of_measurement: data.unit,
           available_quantity: data.quantity,
           availability_status: status,
+          is_draft: false,
         },
         select: { product_id: true },
       });
@@ -279,7 +294,7 @@ async function updateProduct(userId, productId, data, imageUrl) {
   });
   if (!exists) return null;
   const productData = {};
-  for (const [key, field] of Object.entries({ name: 'product_name', description: 'description', price: 'price', unit: 'unit_of_measurement', quantity: 'available_quantity', categoryId: 'category_id' })) {
+  for (const [key, field] of Object.entries({ name: 'product_name', description: 'description', price: 'price', unit: 'unit_of_measurement', quantity: 'available_quantity', categoryId: 'category_id', isDraft: 'is_draft' })) {
     if (data[key] !== undefined) productData[field] = key === 'name' || key === 'unit' ? data[key].trim() : data[key];
   }
   if (data.district !== undefined || data.generalLocation !== undefined) {
@@ -288,7 +303,10 @@ async function updateProduct(userId, productId, data, imageUrl) {
     if (!villageId) throw Object.assign(new Error('Product location must match a configured district and village'), { status: 400 });
     productData.village_id = villageId;
   }
-  if (data.categoryId !== undefined && !(await prisma.categories.findUnique({ where: { category_id: data.categoryId }, select: { category_id: true } }))) {
+  if (data.categoryId !== undefined && !(await prisma.categories.findFirst({
+    where: { category_id: data.categoryId, settings: { is_active: true } },
+    select: { category_id: true },
+  }))) {
     throw Object.assign(new Error('Product category not found'), { status: 400 });
   }
   const nextQuantity = data.quantity === undefined ? Number(exists.available_quantity) : Number(data.quantity);
@@ -338,6 +356,7 @@ function mapInquiry(inquiry, includeResponses = false) {
   const latestResponse = inquiry.inquiry_responses?.reduce((latest, response) => (
     !latest || response.responded_at > latest.responded_at ? response : latest
   ), null);
+  const latestFarmerMessage = inquiry.inquiry_messages?.[0];
   const mapped = {
     id: inquiry.inquiry_id,
     productId: inquiry.product_id,
@@ -349,7 +368,7 @@ function mapInquiry(inquiry, includeResponses = false) {
     requestedQuantity: inquiry.requested_quantity,
     unit: inquiry.products.unit_of_measurement,
     message: inquiry.message,
-    response: latestResponse?.response_message ?? '',
+    response: latestFarmerMessage?.message_body ?? latestResponse?.response_message ?? '',
     status: inquiry.inquiry_status === 'rejected' ? 'declined' : inquiry.inquiry_status,
     submittedAt: inquiry.created_at,
   };
@@ -366,6 +385,11 @@ const inquiryInclude = {
   products: { select: { product_name: true, unit_of_measurement: true } },
   users: { select: { full_name: true, email: true, phone_number: true } },
   inquiry_responses: { orderBy: { responded_at: 'desc' }, take: 1 },
+  inquiry_messages: {
+    where: { users: { roles: { role_name: 'farmer' } } },
+    orderBy: [{ sent_at: 'desc' }, { message_id: 'desc' }],
+    take: 1,
+  },
 };
 
 async function listInquiries(userId, { status, limit, offset }) {
@@ -392,17 +416,33 @@ async function getInquiry(userId, inquiryId) {
 async function respondToInquiry(userId, inquiryId, action, message) {
   const farmer = await getFarmerId(userId);
   if (!farmer) return null;
+  if (action === 'message') {
+    const text = message?.trim();
+    if (!text) throw Object.assign(new Error('A response message is required'), { status: 400 });
+    const inquiry = await prisma.inquiries.findFirst({
+      where: { inquiry_id: Number(inquiryId), products: { farmer_id: farmer.id } },
+      select: { inquiry_id: true, inquiry_status: true },
+    });
+    if (!inquiry) return null;
+    if (inquiry.inquiry_status === 'closed') {
+      throw Object.assign(new Error('This inquiry is closed and no longer accepts messages'), { status: 409 });
+    }
+    await prisma.inquiry_messages.create({
+      data: { inquiry_id: inquiry.inquiry_id, sender_id: Number(userId), message_body: text },
+    });
+    return getInquiry(userId, inquiryId);
+  }
   await prisma.$transaction(async (tx) => {
     const inquiry = await tx.inquiries.findFirst({
       where: { inquiry_id: Number(inquiryId), products: { farmer_id: farmer.id } },
       select: { inquiry_status: true },
     });
     if (!inquiry) return;
-    if (['accepted', 'rejected', 'closed'].includes(inquiry.inquiry_status) && action !== 'message') {
+    if (['accepted', 'rejected', 'closed'].includes(inquiry.inquiry_status)) {
       throw Object.assign(new Error('This inquiry has already been resolved'), { status: 409 });
     }
     const responseType = action === 'declined' ? 'rejected' : action;
-    const responseMessage = message?.trim() || (action === 'accepted' ? 'Inquiry accepted.' : action === 'declined' ? 'Inquiry declined.' : '');
+    const responseMessage = message?.trim() || (action === 'accepted' ? 'Inquiry accepted.' : 'Inquiry declined.');
     if (!responseMessage) throw Object.assign(new Error('A response message is required'), { status: 400 });
     await tx.inquiry_responses.create({
       data: { inquiry_id: Number(inquiryId), farmer_id: farmer.id, response_message: responseMessage, response_type: responseType },

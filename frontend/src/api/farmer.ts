@@ -1,4 +1,5 @@
 import { api, resolveAssetUrl } from './client'
+import type { InquiryMessage } from './marketplace'
 import type { FarmerInquiry, FarmerProduct } from '../types/farmer.types'
 import type { FarmProfileData } from '../types/farm.types'
 
@@ -12,6 +13,7 @@ interface ApiFarmerProduct {
   unitOfMeasurement: string
   availableQuantity: number | string
   availabilityStatus: 'available' | 'unavailable'
+  isDraft: boolean
   createdAt: string
   updatedAt: string
   generalLocation: string
@@ -51,6 +53,7 @@ function mapProduct(product: ApiFarmerProduct): FarmerProduct {
     unit: product.unitOfMeasurement,
     quantity,
     status: product.availabilityStatus === 'available' && quantity > 0 ? 'Active' : 'Out of stock',
+    ...(product.isDraft ? { status: 'Draft' as const } : {}),
     updated: new Date(product.updatedAt).toLocaleString(),
     image: resolveAssetUrl(product.imageUrl) || '/images/products/tomatoes.png',
     description: product.description ?? '',
@@ -93,6 +96,7 @@ export async function getFarmerProfile(signal?: AbortSignal) {
     phone: string | null
     profilePictureUrl: string | null
     farmDescription: string | null
+    coverImageUrl: string | null
     district: string
     generalLocation: string
   } } }>('/farmer/profile', { signal })
@@ -107,7 +111,7 @@ export async function getFarmerProfile(signal?: AbortSignal) {
     phone: profile.phone ?? '',
     email: profile.email,
     showPhoneToVerifiedBuyers: false,
-    coverImage: '',
+    coverImage: resolveAssetUrl(profile.coverImageUrl) || '',
     profileImage: resolveAssetUrl(profile.profilePictureUrl) || '/images/farmers/marie.jpg',
     verifiedOn: '',
   } satisfies FarmProfileData
@@ -138,7 +142,7 @@ export async function saveFarmerProduct(product: FarmerProduct, image?: File) {
   if (!product.categoryId || !product.district || !product.generalLocation) {
     throw new Error('Choose a configured category and farm location before saving this product.')
   }
-  const body: Record<string, string | number> = {
+  const body: Record<string, string | number | boolean> = {
     productName: product.name,
     categoryId: product.categoryId,
     description: product.description,
@@ -146,6 +150,7 @@ export async function saveFarmerProduct(product: FarmerProduct, image?: File) {
     unitOfMeasurement: product.unit,
     quantity: product.quantity,
     availabilityStatus: product.status === 'Out of stock' ? 'unavailable' : 'available',
+    isDraft: product.status === 'Draft',
     district: product.district,
     generalLocation: product.generalLocation,
     currency: 'RWF',
@@ -172,7 +177,27 @@ export async function archiveFarmerProduct(id: string) {
 }
 
 export async function respondToFarmerInquiry(id: string, action: 'accepted' | 'declined' | 'message', message?: string) {
+  if (action === 'message') {
+    await sendFarmerInquiryMessage(id, message ?? '')
+    return
+  }
   await api.post(`/farmer/inquiries/${encodeURIComponent(id)}/responses`, { action, message })
+}
+
+export async function listFarmerInquiryMessages(id: string, signal?: AbortSignal) {
+  const { data } = await api.get<{ data: { messages: InquiryMessage[] } }>(
+    `/farmer/inquiries/${encodeURIComponent(id)}/messages`,
+    { signal },
+  )
+  return data.data.messages
+}
+
+export async function sendFarmerInquiryMessage(id: string, message: string) {
+  const { data } = await api.post<{ data: { messages: InquiryMessage[] } }>(
+    `/farmer/inquiries/${encodeURIComponent(id)}/messages`,
+    { message },
+  )
+  return data.data.messages
 }
 
 export async function updateFarmerProfile(profile: FarmProfileData) {
@@ -191,4 +216,16 @@ export async function uploadFarmerProfilePicture(file: File) {
   const form = new FormData()
   form.append('image', file)
   await api.put('/farmer/profile/picture', form)
+}
+
+export async function uploadFarmerCoverImage(file: File) {
+  const form = new FormData()
+  form.append('image', file)
+  await api.put('/farmer/profile/cover', form)
+  return getFarmerProfile()
+}
+
+export async function removeFarmerCoverImage() {
+  await api.delete('/farmer/profile/cover')
+  return getFarmerProfile()
 }

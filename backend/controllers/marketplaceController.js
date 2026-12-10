@@ -1,4 +1,5 @@
 const marketplace = require('../models/marketplaceModel');
+const savedProducts = require('../models/savedProductModel');
 
 function asyncHandler(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -72,6 +73,11 @@ const listProducts = asyncHandler(async (req, res) => {
   return res.json({ success: true, data });
 });
 
+const listCategories = asyncHandler(async (req, res) => {
+  const categories = await marketplace.listCategories();
+  return res.json({ success: true, data: { categories } });
+});
+
 const getProduct = asyncHandler(async (req, res) => {
   const product = await marketplace.getProduct(parseId(req.params.productId, 'productId'));
   if (!product) return res.status(404).json({ success: false, message: 'Available product not found' });
@@ -109,4 +115,42 @@ const getInquiry = asyncHandler(async (req, res) => {
   return res.json({ success: true, data: { inquiry } });
 });
 
-module.exports = { listProducts, getProduct, createInquiry, listInquiries, getInquiry };
+const closeInquiry = asyncHandler(async (req, res) => {
+  const inquiry = await marketplace.closeBuyerInquiry(
+    req.user.id,
+    parseId(req.params.inquiryId, 'inquiryId'),
+  );
+  if (!inquiry) return res.status(404).json({ success: false, message: 'Inquiry not found' });
+  return res.json({ success: true, message: 'Inquiry closed', data: { inquiry } });
+});
+
+const listSavedProducts = asyncHandler(async (req, res) => {
+  const products = await savedProducts.listSavedProducts(req.user.id);
+  return res.json({ success: true, data: { products } });
+});
+
+const saveProduct = asyncHandler(async (req, res) => {
+  const productId = parseId(req.params.productId, 'productId');
+  const saved = await savedProducts.saveProduct(req.user.id, productId);
+  if (!saved) return res.status(404).json({ success: false, message: 'Available product not found' });
+  return res.status(200).json({ success: true, message: 'Product saved' });
+});
+
+const removeSavedProduct = asyncHandler(async (req, res) => {
+  const productId = parseId(req.params.productId, 'productId');
+  await savedProducts.removeSavedProduct(req.user.id, productId);
+  return res.json({ success: true, message: 'Product removed from saved products' });
+});
+
+module.exports = {
+  listProducts,
+  listCategories,
+  getProduct,
+  createInquiry,
+  closeInquiry,
+  listInquiries,
+  getInquiry,
+  listSavedProducts,
+  saveProduct,
+  removeSavedProduct,
+};

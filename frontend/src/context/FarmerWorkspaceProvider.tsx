@@ -11,9 +11,11 @@ import {
   listFarmerCategories,
   listFarmerInquiries,
   listFarmerProducts,
+  removeFarmerCoverImage,
   respondToFarmerInquiry,
   saveFarmerProduct,
   uploadFarmerProfilePicture,
+  uploadFarmerCoverImage,
   updateFarmerProfile,
 } from '../api/farmer'
 import type { FarmerCategory } from '../api/farmer'
@@ -124,6 +126,28 @@ export function FarmerWorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const updateCoverImage = useCallback(async (file: File) => {
+    try {
+      const saved = await uploadFarmerCoverImage(file)
+      setFarmProfile(current => ({ ...current, ...saved }))
+      setError('')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not update your farm cover image.'))
+      throw requestError
+    }
+  }, [])
+
+  const removeCoverImage = useCallback(async () => {
+    try {
+      const saved = await removeFarmerCoverImage()
+      setFarmProfile(current => ({ ...current, ...saved }))
+      setError('')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, 'Could not remove your farm cover image.'))
+      throw requestError
+    }
+  }, [])
+
   const value = useMemo(() => ({
     loading,
     error,
@@ -136,6 +160,8 @@ export function FarmerWorkspaceProvider({ children }: { children: ReactNode }) {
     setInquiryStatus,
     updateFarmProfile,
     updateProfilePicture,
-  }), [loading, error, categories, products, inquiries, farmProfile, saveProduct, deleteProduct, setInquiryStatus, updateFarmProfile, updateProfilePicture])
+    updateCoverImage,
+    removeCoverImage,
+  }), [loading, error, categories, products, inquiries, farmProfile, saveProduct, deleteProduct, setInquiryStatus, updateFarmProfile, updateProfilePicture, updateCoverImage, removeCoverImage])
   return <FarmerWorkspaceContext.Provider value={value}>{children}</FarmerWorkspaceContext.Provider>
 }

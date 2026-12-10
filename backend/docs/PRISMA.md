@@ -22,4 +22,6 @@ Useful commands:
 - `npm run prisma:validate` checks the Prisma schema.
 - `npm run prisma:pull` reads the current database schema and refreshes `prisma/schema.prisma`.
 
+The additive `npm run migrate` script adds `products.is_draft` and `farmer_profiles.cover_image_url`, then applies `002_buyer_workflows.sql` and `003_admin_categories.sql` to create persistent buyer workflows and category visibility/slug/parent metadata. Existing categories are backfilled with stable slugs and remain active. It does not drop or rewrite existing tables. Back up the database, stop the backend server, run `npm run migrate`, then run `npm run prisma:generate` and restart the server.
+
 `prisma:pull` only introspects the database. Avoid `prisma db push`, `prisma migrate reset`, or destructive migrations when the existing database must be preserved. After changing a table outside Prisma, run `npm run prisma:pull` and then `npm run prisma:generate`.

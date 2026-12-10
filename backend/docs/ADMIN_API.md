@@ -2,6 +2,28 @@
 
 All administrator endpoints require an active admin token in `Authorization: Bearer <admin-token>`.
 
+## Categories
+
+- `GET /api/admin/categories` lists categories, product counts, visibility, URL slugs, and parent categories.
+- `POST /api/admin/categories` creates a category.
+- `PUT /api/admin/categories/:categoryId` updates its name, slug, description, visibility, and parent.
+- `PATCH /api/admin/categories/:categoryId/visibility` accepts `{"active":false}` or `{"active":true}`.
+- `DELETE /api/admin/categories/:categoryId` deletes a category only when no products use it; otherwise it returns HTTP 409 and the category should be hidden instead.
+
+Example create/update body:
+
+```json
+{
+  "name": "Vegetables",
+  "slug": "vegetables",
+  "description": "Fresh vegetables from local farms.",
+  "active": true,
+  "parentCategoryId": null
+}
+```
+
+The public `GET /api/marketplace/categories` endpoint and farmer product forms list only active categories. Products attached to a hidden category are excluded from public listings and cannot be saved or inquired about, but remain visible to their farmer and administrators.
+
 ## Users
 
 - `GET /api/admin/users?role=FARMER` lists farmers.

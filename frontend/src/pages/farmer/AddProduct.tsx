@@ -95,10 +95,6 @@ export default function AddProduct() {
     })
   }
   const save = async (values: ProductFormValues, status: 'Active' | 'Draft') => {
-    if (status === 'Draft') {
-      setPhotoError('Draft listings are not supported by the backend yet. Publish the product when it is ready.')
-      return
-    }
     const category = categories.find(item => item.name === values.category)
     if (!category) {
       setPhotoError('Choose a product category available in the backend.')
@@ -120,7 +116,7 @@ export default function AddProduct() {
       price: Number(values.price),
       unit: values.unit.includes('kg') ? 'kg' : values.unit.toLowerCase(),
       quantity: Number(values.quantity),
-      status: Number(values.quantity) === 0 ? 'Out of stock' : 'Active',
+      status: status === 'Draft' ? 'Draft' : Number(values.quantity) === 0 ? 'Out of stock' : 'Active',
       updated: 'Just now',
       image: photos[0]?.url ?? '/images/products/tomatoes.png',
       description: values.description,
@@ -132,7 +128,7 @@ export default function AddProduct() {
     }
     try {
       await saveProduct(product, photos[0]?.file)
-      setSavedMessage('Product saved successfully.')
+      setSavedMessage(status === 'Draft' ? 'Draft saved successfully.' : 'Product saved successfully.')
       window.setTimeout(() => navigate('/farmer/products'), 650)
     } catch (saveError) {
       setPhotoError(saveError instanceof Error ? saveError.message : 'Could not save product.')

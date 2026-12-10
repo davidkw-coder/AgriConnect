@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { Check, ChevronDown, MoreHorizontal, Plus, Shapes } from 'lucide-react'
 import AdminToast from '../../components/admin/AdminToast'
+import { getApiErrorMessage } from '../../api/client'
 import { useCategories } from '../../hooks/useCategories'
 import type { ProductCategory } from '../../types/category.types'
 import { useLanguage } from '../../i18n/LanguageProvider'
@@ -20,13 +21,14 @@ const defaultValues: CategoryFormValues = { name:'', slug:'', parentCategoryId:'
 const slugify = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
 export default function Categories() {
-  const { categories, uncategorizedCount, saveCategory, toggleCategory, removeCategory } = useCategories()
+  const { categories, uncategorizedCount, loading, error, saveCategory, toggleCategory, removeCategory } = useCategories()
   const { t } = useLanguage()
   const [editing, setEditing] = useState<ProductCategory | null>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<ProductCategory | null>(null)
   const [sortMode, setSortMode] = useState<'featured' | 'name' | 'products'>('featured')
   const [toast, setToast] = useState('')
+  const [saving, setSaving] = useState(false)
   const formRef = useRef<HTMLElement>(null)
   const { register, handleSubmit, reset, setValue, setError, formState:{ errors } } = useForm<CategoryFormValues>({
     resolver:zodResolver(categorySchema),
@@ -44,7 +46,7 @@ export default function Categories() {
     setMenuId(null)
     formRef.current?.scrollIntoView({ behavior:'smooth', block:'nearest' })
   }
-  const onSubmit = (values: CategoryFormValues) => {
+  const onSubmit = async (values: CategoryFormValues) => {
     const duplicate = categories.some(category => category.slug === values.slug && category.id !== editing?.id)
     if (duplicate) {
       setError('slug', { type:'duplicate', message:t('A category already uses this URL slug.') })
@@ -61,9 +63,16 @@ export default function Categories() {
       createdAt:editing?.createdAt ?? 'Today',
       ...(values.parentCategoryId ? { parentCategoryId:values.parentCategoryId } : {}),
     }
-    saveCategory(category)
-    setToast(t(editing ? 'Category updated.' : 'Category created.'))
-    resetForm()
+    setSaving(true)
+    try {
+      await saveCategory(category)
+      setToast(t(editing ? 'Category updated.' : 'Category created.'))
+      resetForm()
+    } catch (requestError) {
+      setToast(getApiErrorMessage(requestError, 'Could not save this category.'))
+    } finally {
+      setSaving(false)
+    }
   }
 
   const nameInput = register('name')
@@ -78,10 +87,11 @@ export default function Categories() {
 
       <section className="admin-panel category-stats" aria-label="Category overview">
         <div><span>{t('Active categories')}</span><strong>{categories.filter(category => category.active).length}</strong></div>
-        <div><span>{t('Subcategories')}</span><strong>{32 + categories.filter(category => category.parentCategoryId).length}</strong></div>
+        <div><span>{t('Subcategories')}</span><strong>{categories.filter(category => category.parentCategoryId).length}</strong></div>
         <div><span>{t('Categorized products')}</span><strong>{categories.reduce((total, category) => total + category.productCount, 0).toLocaleString('en-US')}</strong></div>
         <div><span>{t('Uncategorized')}</span><strong>{uncategorizedCount}</strong></div>
       </section>
+      {error && <p className="admin-form-error" role="alert">{t(error)}</p>}
 
       <div className="categories-layout">
         <section className="admin-panel categories-list-panel">
@@ -94,10 +104,16 @@ export default function Categories() {
                 <strong className="category-count">{category.productCount.toLocaleString('en-US')}</strong>
                 <span className={`category-visibility${category.active ? '' : ' inactive'}`}>{category.active ? t('Visible') : t('Hidden')}</span>
                 <div className="category-row-actions"><button className="category-edit-button" onClick={() => beginEdit(category)}>{t('Edit')}</button><button className="category-more-button" aria-label={`${t('Actions for')} ${category.name}`} aria-expanded={menuId === category.id} onClick={() => setMenuId(menuId === category.id ? null : category.id)}><MoreHorizontal size={15}/></button>
-                  {menuId === category.id && <div className="admin-action-menu"><button onClick={() => { toggleCategory(category.id); setMenuId(null); setToast(t(category.active ? 'Category hidden from the marketplace.' : 'Category is now visible.')) }}>{category.active ? t('Hide category') : t('Make visible')}</button><button onClick={() => { setDeleteTarget(category); setMenuId(null) }} className="danger">{t('Delete category')}</button></div>}
+                  {menuId === category.id && <div className="admin-action-menu"><button disabled={saving} onClick={() => {
+                    setMenuId(null)
+                    void toggleCategory(category.id, !category.active)
+                      .then(() => setToast(t(category.active ? 'Category hidden from the marketplace.' : 'Category is now visible.')))
+                      .catch(requestError => setToast(getApiErrorMessage(requestError, 'Could not update category visibility.')))
+                  }}>{category.active ? t('Hide category') : t('Make visible')}</button><button onClick={() => { setDeleteTarget(category); setMenuId(null) }} className="danger">{t('Delete category')}</button></div>}
                 </div>
               </div>)}
-              {categories.length === 0 && <div className="admin-table-empty"><Shapes size={23}/><strong>{t('No categories yet')}</strong><span>{t('Add a category to help buyers browse products.')}</span></div>}
+              {loading && <div className="admin-table-empty">{t('Loading categories…')}</div>}
+              {!loading && categories.length === 0 && <div className="admin-table-empty"><Shapes size={23}/><strong>{t('No categories yet')}</strong><span>{t('Add a category to help buyers browse products.')}</span></div>}
             </div>
           </div>
         </section>
@@ -110,12 +126,23 @@ export default function Categories() {
             <label>{t('Parent category')}<select {...register('parentCategoryId')}><option value="">{t('None — top-level category')}</option>{categories.filter(category => category.id !== editing?.id).map(category => <option key={category.id} value={category.id}>{t(category.name)}</option>)}</select></label>
             <label>{t('Description')}<textarea {...register('description')} placeholder={t('Help buyers understand this category...')}/></label>
             <label className="category-visible-toggle"><span><strong>{t('Visible in marketplace')}</strong><small>{t('New categories appear in search filters.')}</small></span><input type="checkbox" {...register('active')}/><i aria-hidden="true"/></label>
-            <div className="category-form-actions"><button type="button" className="admin-outline-button" onClick={resetForm}>{t('Cancel')}</button><button type="submit" className="admin-primary-button"><Check size={12}/>{editing ? t('Save changes') : t('Create category')}</button></div>
+            <div className="category-form-actions"><button type="button" className="admin-outline-button" onClick={resetForm} disabled={saving}>{t('Cancel')}</button><button type="submit" className="admin-primary-button" disabled={saving}><Check size={12}/>{saving ? t('Saving…') : editing ? t('Save changes') : t('Create category')}</button></div>
           </form>
         </section>
       </div>
 
-      {deleteTarget && <div className="admin-modal-backdrop"><div className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="delete-category-heading"><h2 id="delete-category-heading">{t('Delete category')} {deleteTarget.name}?</h2><p className="admin-dialog-description">{deleteTarget.productCount.toLocaleString('en-US')} {t('listings will remain on the platform and become uncategorized. This action only removes the category.')}</p><div className="admin-modal-actions"><button className="admin-outline-button" onClick={() => setDeleteTarget(null)}>{t('Cancel')}</button><button className="admin-danger-button" onClick={() => { removeCategory(deleteTarget.id); setDeleteTarget(null); setToast(t('Category deleted; its listings were kept.')) }}>{t('Delete category')}</button></div></div></div>}
+      {deleteTarget && <div className="admin-modal-backdrop"><div className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="delete-category-heading"><h2 id="delete-category-heading">{t('Delete category')} {deleteTarget.name}?</h2><p className="admin-dialog-description">{deleteTarget.productCount > 0
+        ? `${deleteTarget.productCount.toLocaleString('en-US')} ${t('listings use this category. Hide it instead to keep those listings intact.')}`
+        : t('This category has no listings and can be removed.')}</p><div className="admin-modal-actions"><button className="admin-outline-button" onClick={() => setDeleteTarget(null)}>{t('Cancel')}</button><button className="admin-danger-button" disabled={saving || deleteTarget.productCount > 0} onClick={() => {
+          setSaving(true)
+          void removeCategory(deleteTarget.id)
+            .then(() => {
+              setDeleteTarget(null)
+              setToast(t('Category deleted.'))
+            })
+            .catch(requestError => setToast(getApiErrorMessage(requestError, 'Could not delete this category.')))
+            .finally(() => setSaving(false))
+        }}>{t('Delete category')}</button></div></div></div>}
       <AdminToast message={t(toast)} onClose={() => setToast('')}/>
     </div>
   )

@@ -10,6 +10,8 @@ GET http://localhost:5000/api/marketplace/products?search=red%20beans
 
 `search` matches product names. Search text is trimmed and limited to 150 characters.
 
+`GET /api/marketplace/categories` lists active categories available to filter products. Hidden categories and their listings are excluded from public search.
+
 ## Available filters
 
 | Query parameter | Example | Validation |
@@ -37,3 +39,27 @@ GET http://localhost:5000/api/marketplace/products/PRODUCT_ID
 ```
 
 Only available, non-archived products from active farmer accounts can be viewed in the marketplace.
+
+## Saved products
+
+The following buyer-authenticated endpoints manage the current buyer's saved products:
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/marketplace/saved-products` | List the buyer's saved products |
+| PUT | `/api/marketplace/saved-products/:productId` | Save an available marketplace product (idempotent) |
+| DELETE | `/api/marketplace/saved-products/:productId` | Remove a saved product |
+
+Saving is restricted to currently available listings. Existing saved records remain visible if a listing later becomes unavailable or archived.
+
+## Purchase inquiry conversations
+
+Buyers can read and send messages only for their own inquiries:
+
+| Method | Path | Purpose |
+|---|---|---|
+| PATCH | `/api/marketplace/inquiries/:inquiryId/close` | Close the buyer's inquiry |
+| GET | `/api/marketplace/inquiries/:inquiryId/messages` | Read the inquiry message thread |
+| POST | `/api/marketplace/inquiries/:inquiryId/messages` | Send a message in the thread |
+
+Send a message as JSON: `{"message":"Could you confirm the pickup time?"}`. Messages are limited to 5,000 characters. Closed inquiries remain readable but no longer accept new messages.

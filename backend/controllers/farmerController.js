@@ -45,6 +45,9 @@ function parseDecimal(value, label, required = true) {
 }
 
 function validateProduct(body, partial = false) {
+  if (body.isDraft !== undefined && typeof body.isDraft !== 'boolean') {
+    throw Object.assign(new Error('isDraft must be a boolean'), { status: 400 });
+  }
   if (body.currency !== undefined && (typeof body.currency !== 'string' || body.currency.trim().toUpperCase() !== 'RWF')) {
     throw Object.assign(new Error('currency must be RWF'), { status: 400 });
   }
@@ -76,6 +79,7 @@ function validateProduct(body, partial = false) {
     if (!['available', 'unavailable'].includes(status)) throw Object.assign(new Error('availabilityStatus must be available or unavailable'), { status: 400 });
     data.availabilityStatus = status;
   }
+  if (body.isDraft !== undefined) data.isDraft = body.isDraft;
   if (data.price !== undefined && data.price <= 0) throw Object.assign(new Error('price must be greater than zero'), { status: 400 });
   return data;
 }
@@ -160,6 +164,29 @@ const updateProfilePicture = asyncHandler(async (req, res) => {
     await removeUploadedImage(url);
     throw error;
   }
+});
+
+const updateCoverImage = asyncHandler(async (req, res) => {
+  if (!req.file) return res.status(400).json({ success: false, message: 'Select an image file in the image field' });
+  const previous = await farmerModel.getProfile(req.user.id);
+  if (!previous) return res.status(404).json({ success: false, message: 'Farmer profile not found' });
+  const url = await saveUploadedImage(req.file, 'profiles');
+  try {
+    const profile = await farmerModel.updateProfile(req.user.id, { coverImageUrl: url });
+    await removeUploadedImage(previous.coverImageUrl);
+    return res.json({ success: true, message: 'Farm cover image updated', data: { profile } });
+  } catch (error) {
+    await removeUploadedImage(url);
+    throw error;
+  }
+});
+
+const removeCoverImage = asyncHandler(async (req, res) => {
+  const previous = await farmerModel.getProfile(req.user.id);
+  if (!previous) return res.status(404).json({ success: false, message: 'Farmer profile not found' });
+  const profile = await farmerModel.updateProfile(req.user.id, { coverImageUrl: null });
+  await removeUploadedImage(previous.coverImageUrl);
+  return res.json({ success: true, message: 'Farm cover image removed', data: { profile } });
 });
 
 const categories = asyncHandler(async (req, res) => {
@@ -288,7 +315,7 @@ const respondToInquiry = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
-  dashboard, getProfile, createProfile, updateProfile, updateProfilePicture, categories,
+  dashboard, getProfile, createProfile, updateProfile, updateProfilePicture, updateCoverImage, removeCoverImage, categories,
   listProducts, getProduct, createProduct, createProducts, updateProduct, updateStock, archiveProduct,
   listInquiries, getInquiry, respondToInquiry,
 };

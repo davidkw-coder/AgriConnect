@@ -10,6 +10,7 @@
     "postinstall": "node scripts/prismaCli.js generate",
     "start": "node server.js",
     "dev": "node --watch server.js",
+    "test": "node --test",
     "migrate": "node scripts/migrate.js",
     "seed:admin": "node scripts/seedAdmin.js",
     "reset:admin-password": "node scripts/resetAdminPassword.js",
